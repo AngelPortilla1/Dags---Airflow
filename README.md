@@ -3,7 +3,9 @@
 
 Pipeline de datos para consultar las 20 principales criptomonedas desde CoinGecko, procesarlas con pandas y generar métricas y visualizaciones con Airflow.
 
-![Flujo del pipeline](docs/crypto-pipeline.svg)
+![Arquitectura ETL de Criptomonedas con Apache Airflow](docs/arquitectura_excalidraw.jpg)
+
+> Versión vectorial editable en Excalidraw: [`docs/arquitectura.excalidraw`](docs/arquitectura.excalidraw) (abrir en [excalidraw.com](https://excalidraw.com)).
 
 ## Flujo
 
