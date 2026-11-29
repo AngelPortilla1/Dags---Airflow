@@ -19,6 +19,7 @@ class RunPaths:
     raw_json: Path
     processed_csv: Path
     summary_json: Path
+    quality_report_json: Path
     charts_dir: Path
 
 
@@ -45,5 +46,6 @@ def get_run_paths(ds: str, base_dir: Path | None = None) -> RunPaths:
         raw_json=root / "raw" / partition / "crypto_full.json",
         processed_csv=root / "processed" / partition / "crypto_processed.csv",
         summary_json=root / "processed" / partition / "analysis_summary.json",
+        quality_report_json=root / "processed" / partition / "quality_report.json",
         charts_dir=root / "charts" / partition,
     )
