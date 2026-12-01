@@ -1,0 +1,76 @@
+name: CI - Lint, Unit & SQL Integration Tests
+
+on:
+  pull_request:
+    branches: [develop, master]
+  push:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-unit-tests:
+    name: Lint (Ruff) & Unit Tests (Pytest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync Python 3.11 environment
+        run: uv sync --frozen --python 3.11
+
+      - name: Verify DAG Python syntax
+        run: uv run python -m py_compile dags/cryptopipeline.py
+
+      - name: Run Ruff static analysis
+        run: uv run ruff check src/ dags/ tests/
+
+      - name: Run Pytest unit test suite
+        run: uv run pytest
+
+  sql-integration-test:
+    name: PostgreSQL Schema & UPSERT Idempotency Test
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: crypto_dw_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci_user -d crypto_dw_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync Python 3.11 environment
+        run: uv sync --frozen --python 3.11
+
+      - name: Run PostgreSQL integration & idempotency tests
+        env:
+          TEST_POSTGRES_DSN: postgresql://ci_user:ci_password@127.0.0.1:5432/crypto_dw_test
+        run: uv run pytest tests/test_load_integration.py
