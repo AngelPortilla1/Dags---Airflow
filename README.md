@@ -23,7 +23,9 @@ flowchart LR
     V -->|Validación aprobada| L["4. Load (UPSERT)\nsrc/crypto_etl/load.py"]
     L -->|Transacción atómica + Conciliación| DW[("PostgreSQL 15\ncrypto_dw")]
     L --> A["5a. Analyze\nanalysis_summary.json"]
-    L --> G["5b. Visualize (Agg)\ndata/charts/dt=YYYY-MM-DD/"]
+    L --> G["5b. Batch Charts (Agg)\ndata/charts/dt=YYYY-MM-DD/"]
+    DW -->|SQL parametrizado| BI["Capa de Consumo BI\nStreamlit + Plotly (:8501)"]
+    QR -.->|Observabilidad| BI
 ```
 
 ### Vista visual del flujo base
@@ -123,7 +125,12 @@ El servicio `airflow-init` ejecuta automáticamente `airflow db migrate` y crea 
 docker compose ps
 ```
 
-Abre la interfaz web en **http://localhost:8080** con las credenciales configuradas en `.env` (por defecto `admin` / `admin`) y activa el DAG `crypto_dashboard_completo`.
+Abre la interfaz web de **Airflow** en **http://localhost:8080** (`admin` / `admin`) para activar y ejecutar el DAG `crypto_dashboard_completo`.
+
+Una vez cargado al menos un snapshot en `crypto_dw`, abre el **Dashboard interactivo (Streamlit + Plotly)** en:
+- **http://localhost:8501**
+
+> **Conexión desde herramientas BI externas (DBeaver / Power BI):** PostgreSQL expone `crypto_dw` en `127.0.0.1:5433` (configurable vía `POSTGRES_HOST_PORT` en `.env`), listo para conectar consultas SQL o modelos estrella externos.
 
 ### 3. Probar una corrida completa desde CLI (opcional)
 
@@ -143,9 +150,9 @@ El entorno local se gestiona con `uv` y está validado automáticamente en **Git
 uv sync
 
 # Análisis estático y estilo con Ruff
-uv run ruff check src/ dags/ tests/
+uv run ruff check src/ dags/ dashboard/ tests/
 
-# Ejecutar suite de pruebas unitarias (26 tests sin red ni Docker)
+# Ejecutar suite de pruebas unitarias (32 tests sin red ni Docker)
 uv run pytest
 
 # Ejecutar prueba de integración real contra PostgreSQL
@@ -162,6 +169,9 @@ TEST_POSTGRES_DSN="postgresql://airflow:airflow@127.0.0.1:5433/crypto_dw" uv run
 │   └── ci.yml                  # CI: Ruff, Pytest y prueba de integración con PostgreSQL 15
 ├── dags/
 │   └── cryptopipeline.py       # DAG ligero en TaskFlow API (sin imports pesados)
+├── dashboard/
+│   ├── app.py                  # Dashboard interactivo (Streamlit + Plotly) sobre crypto_dw
+│   └── requirements.txt        # Dependencias mínimas del contenedor dashboard
 ├── docker/postgres/
 │   └── init_dw.sh              # Inicialización automática de la base crypto_dw
 ├── docs/
@@ -174,11 +184,13 @@ TEST_POSTGRES_DSN="postgresql://airflow:airflow@127.0.0.1:5433/crypto_dw" uv run
 │   ├── transform.py            # Limpieza sin coerción de nulos a 0, deduplicación y métricas
 │   ├── validate.py             # Quality Gate con Pandera y generación de quality_report.json
 │   ├── load.py                 # Carga transaccional idempotente (UPSERT) a PostgreSQL
-│   └── visualize.py            # Gráficos headless (Agg) sin duplicación de código
-├── tests/                      # Suite Pytest (unitarias, Pandera, AST DAG e integración SQL)
+│   ├── queries.py              # Consultas SQL parametrizadas y KPIs ejecutivos para BI
+│   └── visualize.py            # Gráficos batch headless (Agg) sin duplicación de código
+├── tests/                      # Suite Pytest (unitarias, Pandera, BI queries, AST DAG e integración SQL)
 ├── .env.example                # Plantilla segura de variables de entorno
 ├── Dockerfile                  # Imagen apache/airflow:2.8.1-python3.11 + requirements.txt
-├── docker-compose.yaml         # Postgres 15, airflow-init, webserver y scheduler con healthchecks
+├── Dockerfile.dashboard        # Imagen ligera python:3.11-slim (non-root) para Streamlit
+├── docker-compose.yaml         # Postgres 15, airflow-init, webserver, scheduler y dashboard (:8501)
 ├── pyproject.toml              # Dependencias (uv), configuración de Ruff y Pytest
 └── requirements.txt            # Dependencias fijadas para el contenedor Airflow
 ```
