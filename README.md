@@ -33,6 +33,24 @@ flowchart LR
 
 ---
 
+## Infraestructura Docker, Red y Puertos
+
+Todos los servicios se levantan con un único `docker-compose.yaml` dentro de una red privada de Docker, exponiendo hacia `localhost` solo los puertos necesarios para operar el sistema:
+
+![Infraestructura Docker, Red y Puertos — Crypto Market ETL](docs/docker_topologia_excalidraw.jpg)
+
+> Versión vectorial editable en Excalidraw: [`docs/docker_topologia.excalidraw`](docs/docker_topologia.excalidraw) (abrir en [excalidraw.com](https://excalidraw.com)).
+
+| Servicio | Imagen | Puerto Host → Contenedor | Rol y seguridad |
+|---|---|---|---|
+| `postgres` | `postgres:15` | `127.0.0.1:5433` → `5432` | Aloja BD `airflow` (metadatos) y `crypto_dw` (DW analítico) con `healthcheck`. |
+| `airflow-init` | `crypto-airflow:2.8.1-py311` | — | Ejecuta `airflow db migrate` y crea el usuario admin de forma idempotente (`Exited 0`). |
+| `airflow-webserver` | `crypto-airflow:2.8.1-py311` | `8080` → `8080` | Interfaz web de Airflow con `healthcheck` en `/health`. |
+| `airflow-scheduler` | `crypto-airflow:2.8.1-py311` | — | Orquesta y ejecuta las 6 tareas del DAG (`LocalExecutor`, volúmenes `:rw`). |
+| `dashboard` | `crypto-dashboard:1.1.0` | `127.0.0.1:8501` → `8501` | App Streamlit + Plotly (usuario no-root `appuser`, volúmenes `:ro`, `healthcheck`). |
+
+---
+
 ## Flujo del DAG (`crypto_dashboard_completo`)
 
 Orquestado diariamente (`schedule="@daily"`) con **Airflow TaskFlow API** (`@dag`, `@task`), `catchup=False`, `max_active_runs=1`, `retries=2`, `execution_timeout=5m` y sin imports pesados en el nivel superior del archivo DAG:
@@ -175,7 +193,9 @@ TEST_POSTGRES_DSN="postgresql://airflow:airflow@127.0.0.1:5433/crypto_dw" uv run
 ├── docker/postgres/
 │   └── init_dw.sh              # Inicialización automática de la base crypto_dw
 ├── docs/
-│   └── crypto-pipeline.svg     # Diagrama visual del flujo ETL
+│   ├── crypto-pipeline.svg             # Diagrama visual del flujo ETL
+│   ├── docker_topologia_excalidraw.jpg # Diagrama Excalidraw de contenedores, red y puertos
+│   └── docker_topologia.excalidraw     # Versión vectorial editable (Excalidraw v2)
 ├── sql/
 │   └── schema.sql              # DDL: dim_cryptocurrencies, fact_crypto_market_snapshots y vista
 ├── src/crypto_etl/
